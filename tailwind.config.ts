@@ -12,6 +12,15 @@ const config: Config = {
         background: "var(--background)",
         foreground: "var(--foreground)",
       },
+      keyframes: {
+        'pulse-ring': {
+          '0%, 100%': { transform: 'scale(1)', opacity: '0.7' },
+          '50%': { transform: 'scale(1.3)', opacity: '0.1' },
+        },
+      },
+      animation: {
+        'pulse-ring': 'pulse-ring 1.4s ease-in-out infinite',
+      },
     },
   },
   plugins: [],
