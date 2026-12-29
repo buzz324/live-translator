@@ -10,7 +10,7 @@ function SessionContent() {
   const session = parseSessionSearchParams(searchParams);
 
   return (
-    <main className="min-h-screen flex flex-col items-center justify-start p-6 pt-10">
+    <main className="min-h-screen flex flex-col items-center justify-start p-4 sm:p-6 pt-8 sm:pt-10">
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
           <h2 className="text-2xl font-bold text-gray-900">
