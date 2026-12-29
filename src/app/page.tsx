@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AccessForm } from '@/components/AccessForm';
 import { LanguageSelector } from '@/components/LanguageSelector';
+import { SavedSessionsList } from '@/components/SavedSessionsList';
 import {
   CONVERSATION_LANGUAGES,
   DEFAULT_CONVERSATION_LANGUAGE_A,
@@ -96,7 +97,7 @@ export default function HomePage() {
   }
 
   return (
-    <main className="min-h-screen flex flex-col items-center justify-center p-6">
+    <main className="min-h-screen flex flex-col items-center justify-start p-6 pt-10">
       <div className="w-full max-w-sm space-y-8">
         {/* Header */}
         <div className="text-center">
@@ -192,6 +193,8 @@ export default function HomePage() {
         <p className="text-xs text-center text-gray-400">
           Your microphone will be used during an active session only.
         </p>
+
+        <SavedSessionsList />
 
         <button
           type="button"

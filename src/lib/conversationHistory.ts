@@ -496,7 +496,7 @@ function languageLabel(language: string | null, fallback: string): string {
 }
 
 export function formatHistoryText(
-  turns: HistoryTurn[],
+  turns: Array<Pick<HistoryTurn, 'transcript' | 'translation' | 'heardLanguage' | 'outputLanguage'>>,
   context: HistoryContext,
   generatedAt = new Date(),
 ): string {
