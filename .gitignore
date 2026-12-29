@@ -28,6 +28,9 @@ yarn-error.log*
 # local env files
 .env*.local
 
+# optional file-backed rate-limit store
+.data/
+
 # vercel
 .vercel
 

@@ -98,6 +98,9 @@ export function parseSessionBody(body: SessionRequestBody | null | undefined):
   };
 }
 
+export const REALTIME_MODEL = 'gpt-realtime';
+export const REALTIME_MAX_OUTPUT_TOKENS = 1024;
+
 export function buildSystemPrompt(config: SessionConfig): string {
   if (config.mode === 'two-way') {
     return (
@@ -117,7 +120,7 @@ export function buildSystemPrompt(config: SessionConfig): string {
   );
 }
 
-export function buildSessionUpdate(config: SessionConfig, instructions: string) {
+export function buildTranscriptionConfig(config: SessionConfig) {
   const transcription: { model: string; delay: 'low'; language?: string } = {
     model: 'gpt-realtime-whisper',
     delay: 'low',
@@ -127,15 +130,33 @@ export function buildSessionUpdate(config: SessionConfig, instructions: string) 
     transcription.language = findLanguage(ENGLISH.code)?.iso ?? 'en';
   }
 
+  return transcription;
+}
+
+export function buildRealtimeSessionConfig(config: SessionConfig) {
+  return {
+    type: 'realtime' as const,
+    model: REALTIME_MODEL,
+    instructions: buildSystemPrompt(config),
+    tools: [],
+    tool_choice: 'none' as const,
+    max_output_tokens: REALTIME_MAX_OUTPUT_TOKENS,
+    audio: {
+      input: {
+        transcription: buildTranscriptionConfig(config),
+      },
+    },
+  };
+}
+
+export function buildSessionUpdate(config: SessionConfig) {
   return {
     type: 'session.update' as const,
     session: {
       type: 'realtime' as const,
-      model: 'gpt-realtime',
-      instructions,
       audio: {
         input: {
-          transcription,
+          transcription: buildTranscriptionConfig(config),
         },
       },
     },

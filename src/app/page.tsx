@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { AccessForm } from '@/components/AccessForm';
 import { LanguageSelector } from '@/components/LanguageSelector';
 import {
   CONVERSATION_LANGUAGES,
@@ -13,10 +14,38 @@ import { buildSessionQuery, type TranslationMode } from '@/lib/session';
 
 export default function HomePage() {
   const router = useRouter();
+  const [authState, setAuthState] = useState<'loading' | 'signed-out' | 'signed-in'>('loading');
+  const [configured, setConfigured] = useState(true);
+  const [accessMessage, setAccessMessage] = useState('');
   const [mode, setMode] = useState<TranslationMode>('one-way');
   const [selectedLanguage, setSelectedLanguage] = useState(LANGUAGES[0].code);
   const [languageA, setLanguageA] = useState(DEFAULT_CONVERSATION_LANGUAGE_A);
   const [languageB, setLanguageB] = useState(DEFAULT_CONVERSATION_LANGUAGE_B);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/access')
+      .then(async (response) => {
+        const json = await response.json().catch(() => ({})) as {
+          authenticated?: boolean;
+          configured?: boolean;
+          error?: string;
+        };
+        if (cancelled) return;
+        setConfigured(json.configured !== false && response.status !== 503);
+        setAccessMessage(json.error ?? '');
+        setAuthState(json.authenticated ? 'signed-in' : 'signed-out');
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setConfigured(false);
+        setAccessMessage('Could not check access. Try again.');
+        setAuthState('signed-out');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function handleLanguageA(next: string) {
     setLanguageA(next);
@@ -41,6 +70,29 @@ export default function HomePage() {
       ? buildSessionQuery({ mode, languageA, languageB })
       : buildSessionQuery({ mode: 'one-way', languageA: 'English', languageB: selectedLanguage });
     router.push(`/session?${query}`);
+  }
+
+  async function handleSignOut() {
+    await fetch('/api/access', { method: 'DELETE' }).catch(() => undefined);
+    setAuthState('signed-out');
+  }
+
+  if (authState === 'loading') {
+    return (
+      <main className="min-h-screen flex items-center justify-center">
+        <p className="text-gray-400">Loading…</p>
+      </main>
+    );
+  }
+
+  if (authState !== 'signed-in') {
+    return (
+      <AccessForm
+        configured={configured}
+        message={accessMessage}
+        onSignedIn={() => setAuthState('signed-in')}
+      />
+    );
   }
 
   return (
@@ -140,6 +192,14 @@ export default function HomePage() {
         <p className="text-xs text-center text-gray-400">
           Your microphone will be used during an active session only.
         </p>
+
+        <button
+          type="button"
+          onClick={handleSignOut}
+          className="w-full text-sm text-gray-500 hover:text-gray-700 underline"
+        >
+          Sign out
+        </button>
       </div>
     </main>
   );
