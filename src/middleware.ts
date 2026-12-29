@@ -5,7 +5,7 @@ const ACCESS_COOKIE = 'lt_access';
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  if (!pathname.startsWith('/session')) {
+  if (!pathname.startsWith('/session') && !pathname.startsWith('/sessions')) {
     return NextResponse.next();
   }
 
@@ -21,5 +21,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/session/:path*'],
+  matcher: ['/session/:path*', '/sessions/:path*'],
 };

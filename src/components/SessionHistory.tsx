@@ -8,20 +8,25 @@ import {
   type HistoryTurn,
 } from '@/lib/conversationHistory';
 
+export type HistoryTurnView = Pick<
+  HistoryTurn,
+  'id' | 'transcript' | 'translation' | 'heardLanguage' | 'outputLanguage'
+>;
+
 interface Props {
-  turns: HistoryTurn[];
+  turns: HistoryTurnView[];
   context: HistoryContext;
   ended: boolean;
 }
 
-function heardLabel(turn: HistoryTurn, context: HistoryContext): string {
+function heardLabel(turn: HistoryTurnView, context: HistoryContext): string {
   if (context.mode === 'two-way') {
     return turn.heardLanguage ? `Heard (${turn.heardLanguage})` : 'Heard';
   }
   return 'You said (English)';
 }
 
-function outputLabel(turn: HistoryTurn, context: HistoryContext): string {
+function outputLabel(turn: HistoryTurnView, context: HistoryContext): string {
   return turn.outputLanguage ?? (context.mode === 'two-way' ? 'Translation' : context.languageB);
 }
 

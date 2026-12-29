@@ -13,6 +13,11 @@ import {
 } from '@/lib/conversationHistory';
 import { isRealtimeErrorEvent } from '@/lib/realtimeEvents';
 import { readJsonError } from '@/lib/apiError';
+import {
+  createSavedSessionId,
+  savedTurnsFromHistory,
+  upsertSavedSession,
+} from '@/lib/savedSessions';
 import { buildSessionUpdate, type TranslationMode } from '@/lib/session';
 
 type SessionState = 'requesting-mic' | 'connecting' | 'listening' | 'speaking' | 'ended' | 'error';
@@ -41,7 +46,27 @@ export function TranslationSession({ mode, languageA, languageB }: Props) {
   const vadIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const stoppedRef     = useRef(false);
   const historyRef     = useRef(history);
+  const sessionIdRef   = useRef('');
+  const startedAtRef   = useRef('');
   historyRef.current = history;
+
+  const persistSession = useCallback((state: HistoryState = historyRef.current) => {
+    if (!sessionIdRef.current) return;
+    const turns = savedTurnsFromHistory(visibleHistoryTurns(state));
+    if (turns.length === 0) return;
+    upsertSavedSession({
+      id: sessionIdRef.current,
+      startedAt: startedAtRef.current || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      mode,
+      languageA,
+      languageB,
+      turns,
+    });
+  }, [mode, languageA, languageB]);
+
+  const persistSessionRef = useRef(persistSession);
+  persistSessionRef.current = persistSession;
 
   const cleanup = useCallback(() => {
     stoppedRef.current = true;
@@ -59,6 +84,8 @@ export function TranslationSession({ mode, languageA, languageB }: Props) {
 
   useEffect(() => {
     stoppedRef.current = false;
+    sessionIdRef.current = createSavedSessionId();
+    startedAtRef.current = new Date().toISOString();
     const initialHistory = createHistoryState();
     historyRef.current = initialHistory;
     setHistory(initialHistory);
@@ -158,6 +185,7 @@ export function TranslationSession({ mode, languageA, languageB }: Props) {
           if (!stoppedRef.current) {
             const msg = err?.message ?? 'Realtime session error';
             console.error('[dc] error event:', msg, event);
+            persistSessionRef.current();
             cleanup();
             setSessionState('error');
             setErrorMsg(msg);
@@ -168,6 +196,7 @@ export function TranslationSession({ mode, languageA, languageB }: Props) {
         const nextHistory = reduceHistoryEvent(historyRef.current, event, { mode, languageA, languageB });
         historyRef.current = nextHistory;
         setHistory(nextHistory);
+        persistSessionRef.current(nextHistory);
 
         if (historyIsSpeaking(nextHistory)) {
           setSessionState('speaking');
@@ -183,6 +212,7 @@ export function TranslationSession({ mode, languageA, languageB }: Props) {
 
       dc.onerror = () => {
         if (stoppedRef.current) return;
+        persistSessionRef.current();
         cleanup();
         setSessionState('error');
         setErrorMsg('Data channel error.');
@@ -192,6 +222,7 @@ export function TranslationSession({ mode, languageA, languageB }: Props) {
         console.log('[pc] connectionState:', pc.connectionState);
         if (stoppedRef.current) return;
         if (pc.connectionState === 'failed') {
+          persistSessionRef.current();
           cleanup();
           setSessionState(s => s === 'error' ? s : 'error');
           setErrorMsg(m => m || 'WebRTC connection lost.');
@@ -238,10 +269,28 @@ export function TranslationSession({ mode, languageA, languageB }: Props) {
     }
 
     start();
-    return cleanup;
+    return () => {
+      persistSessionRef.current();
+      cleanup();
+    };
   }, [mode, languageA, languageB, cleanup]);
 
+  useEffect(() => {
+    const save = () => persistSessionRef.current();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') save();
+    };
+    window.addEventListener('pagehide', save);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      save();
+      window.removeEventListener('pagehide', save);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, []);
+
   function handleStop() {
+    persistSession();
     cleanup();
     setVolume(0);
     setSessionState('ended');
@@ -260,7 +309,7 @@ export function TranslationSession({ mode, languageA, languageB }: Props) {
     'connecting':     { emoji: '⏳', label: 'Connecting to OpenAI…',          ring: '',                bg: 'bg-gray-200 animate-pulse' },
     'listening':      { emoji: '🎙', label: listeningLabel,                   ring: 'border-blue-400', bg: 'bg-blue-600 shadow-xl shadow-blue-200' },
     'speaking':       { emoji: '🔊', label: `Speaking in ${speakingLanguage}…`, ring: 'border-green-400',bg: 'bg-green-600 shadow-xl shadow-green-200' },
-    'ended':          { emoji: '✅', label: 'Session ended — history is saved below', ring: '',        bg: 'bg-gray-200' },
+    'ended':          { emoji: '✅', label: 'Session ended — history is saved on this device', ring: '', bg: 'bg-gray-200' },
     'error':          { emoji: '⚠️', label: 'Something went wrong',            ring: '',                bg: 'bg-red-100' },
   };
   const cfg = stateConfig[sessionState];
