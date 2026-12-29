@@ -1,46 +1,16 @@
-'use client';
-
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { TranslationSession } from '@/components/TranslationSession';
-import { parseSessionSearchParams } from '@/lib/session';
-
-function SessionContent() {
-  const searchParams = useSearchParams();
-  const session = parseSessionSearchParams(searchParams);
-
-  return (
-    <main className="min-h-screen flex flex-col items-center justify-start p-4 sm:p-6 pt-8 sm:pt-10">
-      <div className="w-full max-w-sm">
-        <div className="text-center mb-8">
-          <h2 className="text-2xl font-bold text-gray-900">
-            {session.mode === 'two-way' ? 'Live Conversation' : 'Live Translation'}
-          </h2>
-          <p className="text-gray-400 mt-1 text-sm">
-            {session.mode === 'two-way' ? (
-              <>
-                <span className="font-semibold text-blue-600">{session.languageA}</span>
-                {' ↔ '}
-                <span className="font-semibold text-blue-600">{session.languageB}</span>
-              </>
-            ) : (
-              <>
-                English → <span className="font-semibold text-blue-600">{session.languageB}</span>
-              </>
-            )}
-          </p>
-        </div>
-        <TranslationSession
-          mode={session.mode}
-          languageA={session.languageA}
-          languageB={session.languageB}
-        />
-      </div>
-    </main>
-  );
-}
+import { ACCESS_COOKIE, getAccessConfig, readAccessToken } from '@/lib/access';
+import { SessionClient } from './SessionClient';
 
 export default function SessionPage() {
+  const config = getAccessConfig();
+  const token = cookies().get(ACCESS_COOKIE)?.value;
+  if (!config.ok || !readAccessToken(token, config.secret)) {
+    redirect('/');
+  }
+
   return (
     <Suspense
       fallback={
@@ -49,7 +19,7 @@ export default function SessionPage() {
         </main>
       }
     >
-      <SessionContent />
+      <SessionClient />
     </Suspense>
   );
 }

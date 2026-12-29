@@ -12,6 +12,7 @@ import {
   type HistoryState,
 } from '@/lib/conversationHistory';
 import { isRealtimeErrorEvent } from '@/lib/realtimeEvents';
+import { readJsonError } from '@/lib/apiError';
 import { buildSessionUpdate, type TranslationMode } from '@/lib/session';
 
 type SessionState = 'requesting-mic' | 'connecting' | 'listening' | 'speaking' | 'ended' | 'error';
@@ -93,8 +94,8 @@ export function TranslationSession({ mode, languageA, languageB }: Props) {
 
       setSessionState('connecting');
 
-      // Step 2: get ephemeral token + session config from backend
-      let clientSecret: string, systemPrompt: string;
+      // Step 2: start an authorised server-side session. The OpenAI client
+      // secret stays in an HttpOnly cookie and is never returned to the browser.
       try {
         const res = await fetch('/api/session', {
           method: 'POST',
@@ -105,15 +106,12 @@ export function TranslationSession({ mode, languageA, languageB }: Props) {
               : { mode, language: languageB },
           ),
         });
-        if (!res.ok) throw new Error(`Session API error ${res.status}`);
-        const json = await res.json() as { clientSecret: string; systemPrompt: string };
-        clientSecret = json.clientSecret;
-        systemPrompt = json.systemPrompt;
+        if (!res.ok) throw new Error(await readJsonError(res));
       } catch (err) {
         if (stoppedRef.current) return;
         cleanup();
         setSessionState('error');
-        setErrorMsg(`Connection error: ${err instanceof Error ? err.message : 'failed'}`);
+        setErrorMsg(err instanceof Error ? err.message : 'Could not start a session.');
         return;
       }
       if (stoppedRef.current) { cleanup(); return; }
@@ -142,8 +140,9 @@ export function TranslationSession({ mode, languageA, languageB }: Props) {
       dc.onopen = () => {
         if (stoppedRef.current) return;
 
-        // Configure the session: model, instructions, and input transcription
-        dc.send(JSON.stringify(buildSessionUpdate({ mode, languageA, languageB }, systemPrompt)));
+        // Transcription is also set server-side. This update only re-enables it
+        // for the live history and does not send model instructions.
+        dc.send(JSON.stringify(buildSessionUpdate({ mode, languageA, languageB })));
 
         setSessionState('listening');
       };
@@ -213,26 +212,22 @@ export function TranslationSession({ mode, languageA, languageB }: Props) {
 
       if (stoppedRef.current) { cleanup(); return; }
 
-      // Exchange SDP via backend proxy (/api/connect) — keeps ephemeral key server-side
+      // Exchange SDP via backend proxy (/api/connect). The ephemeral key stays
+      // in the HttpOnly cookie set by /api/session.
       let sdpAnswer: string;
       try {
         const res = await fetch('/api/connect', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sdp: pc.localDescription?.sdp, clientSecret }),
+          body: JSON.stringify({ sdp: pc.localDescription?.sdp }),
         });
-        if (!res.ok) {
-          const text = await res.text().catch(() => '');
-          let msg = text;
-          try { const p = JSON.parse(text) as { error?: string; detail?: string }; msg = p.detail ?? p.error ?? text; } catch { /* plain text */ }
-          throw new Error(msg);
-        }
+        if (!res.ok) throw new Error(await readJsonError(res));
         sdpAnswer = await res.text();
       } catch (err) {
         if (stoppedRef.current) return;
         cleanup();
         setSessionState('error');
-        setErrorMsg(`Connect error: ${err instanceof Error ? err.message : 'failed'}`);
+        setErrorMsg(err instanceof Error ? err.message : 'Could not connect the session.');
         return;
       }
 

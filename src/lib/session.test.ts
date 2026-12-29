@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  buildRealtimeSessionConfig,
   buildSessionQuery,
   buildSessionUpdate,
   buildSystemPrompt,
@@ -86,20 +87,36 @@ describe('buildSystemPrompt', () => {
 });
 
 describe('buildSessionUpdate', () => {
-  it('enables GA input transcription', () => {
+  it('enables GA input transcription without sending instructions from the browser', () => {
     const update = buildSessionUpdate(
       { mode: 'two-way', languageA: 'English', languageB: 'Spanish' },
-      'translate',
     );
     assert.equal(update.session.audio.input.transcription.model, 'gpt-realtime-whisper');
     assert.equal(update.session.audio.input.transcription.language, undefined);
+    assert.equal('instructions' in update.session, false);
+    assert.equal('model' in update.session, false);
   });
 
   it('hints English transcription in one-way mode', () => {
     const update = buildSessionUpdate(
       { mode: 'one-way', languageA: 'English', languageB: 'Spanish' },
-      'translate',
     );
     assert.equal(update.session.audio.input.transcription.language, 'en');
+  });
+});
+
+describe('buildRealtimeSessionConfig', () => {
+  it('locks model, instructions, tools, and output size on the server', () => {
+    const session = buildRealtimeSessionConfig({
+      mode: 'one-way',
+      languageA: 'English',
+      languageB: 'French',
+    });
+    assert.equal(session.model, 'gpt-realtime');
+    assert.match(session.instructions, /French/);
+    assert.deepEqual(session.tools, []);
+    assert.equal(session.tool_choice, 'none');
+    assert.equal(session.max_output_tokens, 1024);
+    assert.equal(session.audio.input.transcription.language, 'en');
   });
 });
