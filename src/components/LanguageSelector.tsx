@@ -1,13 +1,17 @@
 'use client';
 
-import { LANGUAGES } from '@/lib/languages';
+import { LANGUAGES, type Language } from '@/lib/languages';
 
 interface Props {
   value: string;
   onChange: (value: string) => void;
+  languages?: Language[];
+  exclude?: string;
 }
 
-export function LanguageSelector({ value, onChange }: Props) {
+export function LanguageSelector({ value, onChange, languages = LANGUAGES, exclude }: Props) {
+  const options = exclude ? languages.filter((lang) => lang.code !== exclude) : languages;
+
   return (
     <select
       value={value}
@@ -16,7 +20,7 @@ export function LanguageSelector({ value, onChange }: Props) {
                  focus:outline-none focus:border-blue-500 bg-white
                  cursor-pointer transition-colors appearance-none"
     >
-      {LANGUAGES.map((lang) => (
+      {options.map((lang) => (
         <option key={lang.code} value={lang.code}>
           {lang.label}
         </option>

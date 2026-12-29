@@ -2,19 +2,28 @@
 
 import { useEffect, useRef, useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import {
+  createTurnState,
+  isRealtimeErrorEvent,
+  reduceRealtimeEvent,
+  type LiveTurnState,
+} from '@/lib/realtimeEvents';
+import { buildSessionUpdate, type TranslationMode } from '@/lib/session';
 
 type SessionState = 'requesting-mic' | 'connecting' | 'listening' | 'speaking' | 'error';
 
 interface Props {
-  targetLanguage: string;
+  mode: TranslationMode;
+  languageA: string;
+  languageB: string;
 }
 
-export function TranslationSession({ targetLanguage }: Props) {
+export function TranslationSession({ mode, languageA, languageB }: Props) {
   const router = useRouter();
+  const turnContext = { mode, languageA, languageB };
 
   const [sessionState, setSessionState] = useState<SessionState>('requesting-mic');
-  const [transcript, setTranscript]     = useState('');
-  const [translation, setTranslation]   = useState('');
+  const [turn, setTurn]                 = useState<LiveTurnState>(() => createTurnState(turnContext));
   const [errorMsg, setErrorMsg]         = useState('');
   const [volume, setVolume]             = useState(0);
 
@@ -26,6 +35,8 @@ export function TranslationSession({ targetLanguage }: Props) {
   const audioCtxRef    = useRef<AudioContext | null>(null);
   const vadIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const stoppedRef     = useRef(false);
+  const turnRef        = useRef(turn);
+  turnRef.current = turn;
 
   const cleanup = useCallback(() => {
     stoppedRef.current = true;
@@ -43,6 +54,7 @@ export function TranslationSession({ targetLanguage }: Props) {
 
   useEffect(() => {
     stoppedRef.current = false;
+    setTurn(createTurnState({ mode, languageA, languageB }));
 
     async function start() {
       // Step 1: mic
@@ -81,7 +93,11 @@ export function TranslationSession({ targetLanguage }: Props) {
         const res = await fetch('/api/session', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ language: targetLanguage }),
+          body: JSON.stringify(
+            mode === 'two-way'
+              ? { mode, languageA, languageB }
+              : { mode, language: languageB },
+          ),
         });
         if (!res.ok) throw new Error(`Session API error ${res.status}`);
         const json = await res.json() as { clientSecret: string; systemPrompt: string };
@@ -120,15 +136,8 @@ export function TranslationSession({ targetLanguage }: Props) {
       dc.onopen = () => {
         if (stoppedRef.current) return;
 
-        // Configure the session: model, instructions, VAD, transcription
-        dc.send(JSON.stringify({
-          type: 'session.update',
-          session: {
-            type: 'realtime',
-            model: 'gpt-realtime',
-            instructions: systemPrompt,
-          },
-        }));
+        // Configure the session: model, instructions, and input transcription
+        dc.send(JSON.stringify(buildSessionUpdate({ mode, languageA, languageB }, systemPrompt)));
 
         setSessionState('listening');
       };
@@ -139,39 +148,31 @@ export function TranslationSession({ targetLanguage }: Props) {
 
         console.log('[dc]', event.type, event);
 
-        switch (event.type as string) {
-          case 'input_audio_buffer.speech_started':
-            setTranscript('');
-            setTranslation('');
-            break;
-
-          case 'conversation.item.input_audio_transcription.delta':
-            if (event.delta) setTranscript(p => p + (event.delta as string));
-            break;
-
-          case 'response.audio_transcript.delta':
-          case 'response.text.delta':
-            setSessionState('speaking');
-            if (event.delta) setTranslation(p => p + (event.delta as string));
-            break;
-
-          case 'response.done':
-          case 'response.audio.done':
-          case 'output_audio_buffer.stopped':
-            setSessionState(s => s === 'speaking' ? 'listening' : s);
-            break;
-
-          case 'error': {
-            const err = (event.error as { message?: string } | undefined);
-            if (!stoppedRef.current) {
-              const msg = err?.message ?? 'Realtime session error';
-              console.error('[dc] error event:', msg, event);
-              cleanup();
-              setSessionState('error');
-              setErrorMsg(msg);
-            }
-            break;
+        if (isRealtimeErrorEvent(event)) {
+          const err = (event.error as { message?: string } | undefined);
+          if (!stoppedRef.current) {
+            const msg = err?.message ?? 'Realtime session error';
+            console.error('[dc] error event:', msg, event);
+            cleanup();
+            setSessionState('error');
+            setErrorMsg(msg);
           }
+          return;
+        }
+
+        const nextTurn = reduceRealtimeEvent(turnRef.current, event, { mode, languageA, languageB });
+        turnRef.current = nextTurn;
+        setTurn(nextTurn);
+
+        if (nextTurn.speaking) {
+          setSessionState('speaking');
+        } else if (
+          event.type === 'response.done' ||
+          event.type === 'response.output_audio.done' ||
+          event.type === 'response.audio.done' ||
+          event.type === 'output_audio_buffer.stopped'
+        ) {
+          setSessionState(s => s === 'speaking' ? 'listening' : s);
         }
       };
 
@@ -237,18 +238,25 @@ export function TranslationSession({ targetLanguage }: Props) {
 
     start();
     return cleanup;
-  }, [targetLanguage, cleanup]);
+  }, [mode, languageA, languageB, cleanup]);
 
   function handleStop() {
     cleanup();
     router.push('/');
   }
 
+  const outputLabel = turn.outputLanguage
+    ?? (mode === 'two-way' ? 'Translation' : languageB);
+  const speakingLanguage = turn.outputLanguage ?? languageB;
+  const listeningLabel = mode === 'two-way'
+    ? `Listening — speak ${languageA} or ${languageB}`
+    : 'Listening — speak English';
+
   const stateConfig: Record<SessionState, { emoji: string; label: string; ring: string; bg: string }> = {
     'requesting-mic': { emoji: '⏳', label: 'Requesting microphone…',         ring: '',                bg: 'bg-gray-200 animate-pulse' },
     'connecting':     { emoji: '⏳', label: 'Connecting to OpenAI…',          ring: '',                bg: 'bg-gray-200 animate-pulse' },
-    'listening':      { emoji: '🎙', label: 'Listening — speak English',       ring: 'border-blue-400', bg: 'bg-blue-600 shadow-xl shadow-blue-200' },
-    'speaking':       { emoji: '🔊', label: `Speaking in ${targetLanguage}…`,  ring: 'border-green-400',bg: 'bg-green-600 shadow-xl shadow-green-200' },
+    'listening':      { emoji: '🎙', label: listeningLabel,                   ring: 'border-blue-400', bg: 'bg-blue-600 shadow-xl shadow-blue-200' },
+    'speaking':       { emoji: '🔊', label: `Speaking in ${speakingLanguage}…`, ring: 'border-green-400',bg: 'bg-green-600 shadow-xl shadow-green-200' },
     'error':          { emoji: '⚠️', label: 'Something went wrong',            ring: '',                bg: 'bg-red-100' },
   };
   const cfg = stateConfig[sessionState];
@@ -285,17 +293,21 @@ export function TranslationSession({ targetLanguage }: Props) {
         </div>
       )}
 
-      {transcript && (
+      {turn.transcript && (
         <div className="w-full p-4 bg-gray-50 border border-gray-200 rounded-xl mb-3">
-          <div className="text-xs font-bold text-gray-400 uppercase tracking-wide mb-1">You said (English)</div>
-          <p className="text-sm italic text-gray-600">{transcript}</p>
+          <div className="text-xs font-bold text-gray-400 uppercase tracking-wide mb-1">
+            {mode === 'two-way'
+              ? (turn.heardLanguage ? `Heard (${turn.heardLanguage})` : 'Heard')
+              : 'You said (English)'}
+          </div>
+          <p className="text-sm italic text-gray-600">{turn.transcript}</p>
         </div>
       )}
 
-      {translation && (
+      {turn.translation && (
         <div className="w-full p-4 bg-blue-50 border border-blue-200 rounded-xl mb-6">
-          <div className="text-xs font-bold text-blue-400 uppercase tracking-wide mb-1">{targetLanguage}</div>
-          <p className="text-xl font-semibold text-gray-900 leading-relaxed">{translation}</p>
+          <div className="text-xs font-bold text-blue-400 uppercase tracking-wide mb-1">{outputLabel}</div>
+          <p className="text-xl font-semibold text-gray-900 leading-relaxed">{turn.translation}</p>
         </div>
       )}
 
@@ -303,7 +315,7 @@ export function TranslationSession({ targetLanguage }: Props) {
         onClick={handleStop}
         className="w-full py-4 bg-red-600 hover:bg-red-700 active:scale-95 text-white text-lg font-bold rounded-2xl transition-all shadow-md"
       >
-        Stop Listening
+        {mode === 'two-way' ? 'Stop Conversation' : 'Stop Listening'}
       </button>
 
       {sessionState === 'error' && (

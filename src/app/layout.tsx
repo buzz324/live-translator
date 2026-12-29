@@ -10,7 +10,7 @@ const geistSans = localFont({
 
 export const metadata: Metadata = {
   title: 'Live Translator',
-  description: 'Real-time English to any language voice translation powered by OpenAI',
+  description: 'Real-time one-way and two-way voice translation powered by OpenAI',
   other: {
     viewport: 'width=device-width, initial-scale=1, maximum-scale=1',
   },

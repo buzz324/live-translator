@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
 import OpenAI from 'openai';
+import { buildSystemPrompt, parseSessionBody, type SessionRequestBody } from '@/lib/session';
 
 export const runtime = 'nodejs';
 
 // POST /api/session
-// Body: { language: string }
+// Body: { language: string } for one-way, or
+//       { mode: 'two-way', languageA: string, languageB: string }
 // Returns: { clientSecret: string } — ephemeral token for WebRTC connection
 export async function POST(request: Request) {
   const apiKey = process.env.OPENAI_API_KEY;
@@ -12,8 +14,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'OPENAI_API_KEY not configured' }, { status: 500 });
   }
 
-  const body = await request.json().catch(() => ({})) as { language?: string };
-  const targetLanguage = body.language ?? 'Spanish';
+  const body = await request.json().catch(() => ({})) as SessionRequestBody;
+  const parsed = parseSessionBody(body);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
+  }
 
   const client = new OpenAI({ apiKey });
 
@@ -22,14 +27,14 @@ export async function POST(request: Request) {
   const tokenRes = await client.realtime.clientSecrets.create({});
 
   // Build the system prompt server-side so it never touches the browser
-  const systemPrompt =
-    `You are a real-time interpreter. The user will speak in English. ` +
-    `Translate everything they say into ${targetLanguage} and speak the translation immediately. ` +
-    `Do not add any commentary or explanations. Simply speak the translated text in ${targetLanguage}.`;
+  const systemPrompt = buildSystemPrompt(parsed.config);
 
   return NextResponse.json({
     clientSecret: tokenRes.value,
-    language: targetLanguage,
+    mode: parsed.config.mode,
+    language: parsed.config.languageB,
+    languageA: parsed.config.languageA,
+    languageB: parsed.config.languageB,
     systemPrompt,
   });
 }
