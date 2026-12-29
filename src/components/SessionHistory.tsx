@@ -17,6 +17,7 @@ interface Props {
   turns: HistoryTurnView[];
   context: HistoryContext;
   ended: boolean;
+  followLatest?: boolean;
 }
 
 function heardLabel(turn: HistoryTurnView, context: HistoryContext): string {
@@ -30,16 +31,16 @@ function outputLabel(turn: HistoryTurnView, context: HistoryContext): string {
   return turn.outputLanguage ?? (context.mode === 'two-way' ? 'Translation' : context.languageB);
 }
 
-export function SessionHistory({ turns, context, ended }: Props) {
+export function SessionHistory({ turns, context, ended, followLatest = true }: Props) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const canUseHistory = turns.length > 0;
 
   useEffect(() => {
     const list = listRef.current;
-    if (!list) return;
+    if (!list || !followLatest) return;
     list.scrollTop = list.scrollHeight;
-  }, [turns]);
+  }, [turns, followLatest]);
 
   useEffect(() => {
     if (copyState === 'idle') return;

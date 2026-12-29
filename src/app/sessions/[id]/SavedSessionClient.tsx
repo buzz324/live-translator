@@ -76,6 +76,7 @@ export function SavedSessionClient({ sessionId }: Props) {
           turns={historyTurnsFromSaved(session.turns)}
           context={historyContextFromSaved(session)}
           ended
+          followLatest={false}
         />
 
         <button
