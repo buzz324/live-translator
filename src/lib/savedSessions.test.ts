@@ -203,8 +203,9 @@ describe('saved session storage', () => {
     assert.equal(sessions[0].updatedAt, '2026-12-29T06:10:00.000Z');
   });
 
-  it('keeps only the newest sessions when the retention limit is reached', () => {
+  it('keeps only the 30 newest sessions when the retention limit is reached', () => {
     const storage = memoryStorage();
+    assert.equal(MAX_SAVED_SESSIONS, 30);
     for (let index = 0; index < MAX_SAVED_SESSIONS + 3; index += 1) {
       const stamp = new Date(Date.UTC(2026, 11, 29, 6, index)).toISOString();
       upsertSavedSession(sampleSession({

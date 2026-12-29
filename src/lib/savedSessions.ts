@@ -2,7 +2,7 @@ import type { HistoryContext, HistoryTurn } from './conversationHistory';
 import type { TranslationMode } from './session';
 
 export const SAVED_SESSIONS_STORAGE_KEY = 'live-translator.savedSessions.v1';
-export const MAX_SAVED_SESSIONS = 20;
+export const MAX_SAVED_SESSIONS = 30;
 
 export interface SessionStorageLike {
   getItem(key: string): string | null;

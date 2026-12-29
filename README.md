@@ -9,7 +9,7 @@ Real-time voice translation with the OpenAI Realtime API over WebRTC.
 
 Each session keeps a scrollable history of every phrase and its translation, with the languages labelled for that turn. You can copy the history or export it as a text file during the session and after you stop. Stopping ends the microphone session and stays on the session screen so the history is still available.
 
-Sessions with at least one phrase are also saved in this browser on the device (`localStorage`). They survive leaving or reloading the page, including when a session ends without pressing Stop. Empty sessions are not saved. The home page lists past sessions for a signed-in user so you can open, copy, export, delete one, or clear all. The app keeps the 20 most recent saved sessions. If browser storage is unavailable or the saved data is corrupted, the live translator still works and the saved-session list stays empty.
+Sessions with at least one phrase are also saved in this browser on the device (`localStorage`). They survive leaving or reloading the page, including when a session ends without pressing Stop. Empty sessions are not saved. The home page lists past sessions for a signed-in user so you can open, copy, export, delete one, or clear all. The app keeps the 30 most recent saved sessions. If browser storage is unavailable or the saved data is corrupted, the live translator still works and the saved-session list stays empty.
 
 ## Getting Started
 
