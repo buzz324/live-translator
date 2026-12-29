@@ -1,3 +1,4 @@
+// Supported languages for the live translator.
 export interface Language {
   code: string;  // plain English name used in system prompt
   label: string; // display name in dropdown
