@@ -3,23 +3,38 @@
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { TranslationSession } from '@/components/TranslationSession';
-import { LANGUAGES } from '@/lib/languages';
+import { parseSessionSearchParams } from '@/lib/session';
 
 function SessionContent() {
   const searchParams = useSearchParams();
-  const rawLang = searchParams.get('lang') ?? '';
-  const language = LANGUAGES.find((l) => l.code === rawLang)?.code ?? LANGUAGES[0].code;
+  const session = parseSessionSearchParams(searchParams);
 
   return (
     <main className="min-h-screen flex flex-col items-center justify-start p-6 pt-10">
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
-          <h2 className="text-2xl font-bold text-gray-900">Live Translation</h2>
+          <h2 className="text-2xl font-bold text-gray-900">
+            {session.mode === 'two-way' ? 'Live Conversation' : 'Live Translation'}
+          </h2>
           <p className="text-gray-400 mt-1 text-sm">
-            English → <span className="font-semibold text-blue-600">{language}</span>
+            {session.mode === 'two-way' ? (
+              <>
+                <span className="font-semibold text-blue-600">{session.languageA}</span>
+                {' ↔ '}
+                <span className="font-semibold text-blue-600">{session.languageB}</span>
+              </>
+            ) : (
+              <>
+                English → <span className="font-semibold text-blue-600">{session.languageB}</span>
+              </>
+            )}
           </p>
         </div>
-        <TranslationSession targetLanguage={language} />
+        <TranslationSession
+          mode={session.mode}
+          languageA={session.languageA}
+          languageB={session.languageB}
+        />
       </div>
     </main>
   );
